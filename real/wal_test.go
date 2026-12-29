@@ -97,3 +97,54 @@ func TestWALRejectsChecksumCorruption(t *testing.T) {
 		t.Fatal("corrupt record was accepted")
 	}
 }
+
+func TestWALCompactsFileSizeOnSnapshot(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "compact.wal")
+	wal, err := OpenWAL(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var log []raft.Entry
+	for i := uint64(1); i <= 40; i++ {
+		log = append(log, raft.Entry{Term: 1, Command: benchmarkPut(i, "k", "0123456789abcdef0123456789abcdef")})
+		if err := wal.Save(raft.Persistent{Term: 1, VotedFor: 1, Log: log}); err != nil {
+			wal.Close()
+			t.Fatal(err)
+		}
+	}
+	beforeCompact, err := os.Stat(path)
+	if err != nil {
+		wal.Close()
+		t.Fatal(err)
+	}
+	compacted := raft.Persistent{
+		Term:     1,
+		VotedFor: 1,
+		Snapshot: raft.Snapshot{Index: 40, Term: 1, KV: map[string]string{"k": "0123456789abcdef0123456789abcdef"}},
+	}
+	if err := wal.Save(compacted); err != nil {
+		wal.Close()
+		t.Fatal(err)
+	}
+	afterCompact, err := os.Stat(path)
+	if err != nil {
+		wal.Close()
+		t.Fatal(err)
+	}
+	if afterCompact.Size() >= beforeCompact.Size() {
+		wal.Close()
+		t.Fatalf("expected physical WAL compaction to shrink file: before=%d after=%d", beforeCompact.Size(), afterCompact.Size())
+	}
+	if err := wal.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := OpenWAL(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	got, err := reopened.Load()
+	if err != nil || !reflect.DeepEqual(got, compacted) {
+		t.Fatalf("reopened compacted WAL mismatch: got=%+v err=%v want=%+v", got, err, compacted)
+	}
+}

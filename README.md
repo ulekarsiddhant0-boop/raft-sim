@@ -87,7 +87,15 @@ The real benchmark measures successful puts per second and elapsed time from sto
 
 The simulation benchmark reports virtual cluster-hours divided by wall-clock seconds across fixed seed ranges. A cluster-hour measures one hour of virtual time for the entire cluster.
 
-Live mode uses fixed membership and plaintext TCP intended for local testing. The WAL remains append-only after logical compaction, and snapshots retain request results for deduplication. TCP messages and WAL records each have a 64 MiB encoded size limit. Replication batches and full snapshots count toward those limits. Long-running deployments would need physical WAL reclamation, bounded client sessions, and authenticated transport.
+## Documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — pure core / runtime shell design, persistence barrier, WAL compaction, WGL checker
+- [TESTING.md](TESTING.md) — step invariants, CI workflow, and 18-mutant campaign
+- [BENCHMARKS.md](BENCHMARKS.md) — reproducible benchmark methodology & CI results
+- [ENGINEERING_DECISIONS.md](ENGINEERING_DECISIONS.md) — trade-offs (zero deps, WGL vs Porcupine, WAL compaction, input-hash dedup)
+- [INTERVIEW_PREPARATION.md](INTERVIEW_PREPARATION.md) — personal mastery guide & likely systems interview questions
+
+Live mode uses fixed membership and plaintext TCP intended for local testing. Snapshots atomically compact the physical WAL file (`real/wal.go`) and retain SHA-256 input hashes (`Snapshot.ResultHashes`) so reusing a command ID with a different payload is rejected with `ErrCommandConflict`. TCP messages and WAL records each have a 64 MiB encoded size limit. Long-running deployments would need dynamic membership (joint consensus), chunked snapshots, bounded client sessions, and authenticated transport.
 
 ## References
 

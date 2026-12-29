@@ -37,6 +37,11 @@ func TestSingleNodePersistsBeforeReplyAndRestoresSnapshot(t *testing.T) {
 	if len(retry) != 1 || retry[0].Kind != Reply || !retry[0].Output.Swapped {
 		t.Fatalf("failed to replay the original successful CAS result: %+v", retry)
 	}
+	conflicting := Command{ID: 8, Input: linear.Input{Kind: linear.Put, Key: "x", Value: "different"}}
+	conflictEffects := n.Step(Event{Kind: Propose, Command: conflicting})
+	if len(conflictEffects) != 1 || conflictEffects[0].Kind != Reject || !conflictEffects[0].Conflict {
+		t.Fatalf("expected Conflict rejection for reused command ID with different payload: %+v", conflictEffects)
+	}
 }
 
 func TestFollowerCapsCommitAtVerifiedPrefix(t *testing.T) {

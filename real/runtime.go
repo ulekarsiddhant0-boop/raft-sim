@@ -15,8 +15,9 @@ import (
 )
 
 var (
-	ErrClosed    = errors.New("runtime is closed")
-	ErrNotLeader = errors.New("node is not the leader")
+	ErrClosed          = errors.New("runtime is closed")
+	ErrNotLeader       = errors.New("node is not the leader")
+	ErrCommandConflict = errors.New("command ID reused with different input payload")
 )
 
 type NotLeaderError struct {
@@ -317,7 +318,11 @@ func (runtime *Runtime) apply(effects []raft.Effect) error {
 		case raft.Reply:
 			runtime.respond(effect.Command.ID, proposalResult{output: effect.Output})
 		case raft.Reject:
-			runtime.respond(effect.Command.ID, proposalResult{err: &NotLeaderError{Leader: effect.Leader}})
+			if effect.Conflict {
+				runtime.respond(effect.Command.ID, proposalResult{err: ErrCommandConflict})
+			} else {
+				runtime.respond(effect.Command.ID, proposalResult{err: &NotLeaderError{Leader: effect.Leader}})
+			}
 		case raft.Persist:
 			return errors.New("persistence barrier was combined with another effect")
 		}

@@ -193,6 +193,12 @@ func (n *Node) applyThrough(index uint64) {
 		if !seen {
 			output = n.execute(command.Input)
 			n.results[command.ID] = output
+			n.resultHashes[command.ID] = commandInputHash(command.Input)
+		} else if prevHash, hasHash := n.resultHashes[command.ID]; hasHash && prevHash != commandInputHash(command.Input) {
+			if n.role == Leader {
+				n.emit(Effect{Kind: Reject, Command: command, Leader: n.id, Conflict: true})
+			}
+			continue
 		}
 		if n.role == Leader {
 			n.emit(Effect{Kind: Reply, Command: command, Output: output, Leader: n.id})
@@ -229,9 +235,11 @@ func (n *Node) compact() {
 	snapshot := Snapshot{
 		Index: n.applied, Term: term,
 		KV: maps.Clone(n.kv), Results: maps.Clone(n.results),
+		ResultHashes: maps.Clone(n.resultHashes),
 	}
 	if n.mutation == SnapshotDropDedup {
 		snapshot.Results = nil
+		snapshot.ResultHashes = nil
 	}
 	n.state.Log = slices.Clone(n.state.Log[snapshot.Index-n.state.Snapshot.Index:])
 	n.state.Snapshot = snapshot
@@ -256,6 +264,7 @@ func (n *Node) installSnapshot(m Message) {
 		}
 		n.state.Log, n.state.Snapshot = suffix, copySnapshot(snapshot)
 		n.kv, n.results = mutableMap(snapshot.KV), mutableMap(snapshot.Results)
+		n.resultHashes = mutableMap(snapshot.ResultHashes)
 		n.applied, n.commit = snapshot.Index, snapshot.Index
 		n.dirty = true
 	}

@@ -1,6 +1,8 @@
 package raft
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -16,12 +18,13 @@ type Node struct {
 	mutation Mutation
 	state    Persistent
 
-	role    Role
-	leader  int
-	commit  uint64
-	applied uint64
-	kv      map[string]string
-	results map[uint64]linear.Output
+	role         Role
+	leader       int
+	commit       uint64
+	applied      uint64
+	kv           map[string]string
+	results      map[uint64]linear.Output
+	resultHashes map[uint64][32]byte
 
 	votes      map[int]bool
 	voteCount  int
@@ -59,6 +62,7 @@ func New(id int, peers []int, state Persistent, mutation Mutation) (*Node, error
 		id: id, peers: peers, mutation: mutation, state: state,
 		role: Follower, commit: state.Snapshot.Index, applied: state.Snapshot.Index,
 		kv: mutableMap(state.Snapshot.KV), results: mutableMap(state.Snapshot.Results),
+		resultHashes: mutableMap(state.Snapshot.ResultHashes),
 	}, nil
 }
 
@@ -250,12 +254,21 @@ func (n *Node) voteResponse(m Message) {
 	}
 }
 
+func commandInputHash(input linear.Input) [32]byte {
+	encoded, _ := json.Marshal(input)
+	return sha256.Sum256(encoded)
+}
+
 func (n *Node) propose(command Command) {
 	if n.role != Leader || command.ID == 0 {
 		n.emit(Effect{Kind: Reject, Command: command, Leader: n.leader})
 		return
 	}
 	if output, exists := n.results[command.ID]; exists {
+		if prevHash, hasHash := n.resultHashes[command.ID]; hasHash && prevHash != commandInputHash(command.Input) {
+			n.emit(Effect{Kind: Reject, Command: command, Leader: n.id, Conflict: true})
+			return
+		}
 		n.emit(Effect{Kind: Reply, Command: command, Output: output, Leader: n.id})
 		return
 	}
@@ -273,6 +286,7 @@ func (n *Node) append(command Command) {
 func copySnapshot(snapshot Snapshot) Snapshot {
 	snapshot.KV = maps.Clone(snapshot.KV)
 	snapshot.Results = maps.Clone(snapshot.Results)
+	snapshot.ResultHashes = maps.Clone(snapshot.ResultHashes)
 	return snapshot
 }
 
