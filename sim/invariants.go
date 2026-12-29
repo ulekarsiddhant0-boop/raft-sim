@@ -304,7 +304,8 @@ func (s *simulation) checkApplied(p *peer, previous, view raft.View) {
 
 func snapshotsEqual(left, right raft.Snapshot) bool {
 	return left.Index == right.Index && left.Term == right.Term &&
-		maps.Equal(left.KV, right.KV) && maps.Equal(left.Results, right.Results)
+		maps.Equal(left.KV, right.KV) && maps.Equal(left.Results, right.Results) &&
+		maps.Equal(left.ResultHashes, right.ResultHashes)
 }
 
 func (s *simulation) checkSnapshot(node int, snapshot raft.Snapshot) {

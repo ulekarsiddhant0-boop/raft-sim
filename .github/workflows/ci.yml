@@ -1,0 +1,53 @@
+name: Go CI & Verification
+
+on:
+  push:
+    branches: [main, "feat/**", "fix/**"]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Unformatted files:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run unit tests with race detector
+        run: go test -race -count=1 ./...
+
+      - name: Build raftsim binary
+        run: go build -o raftsim ./cmd/raftsim
+
+      - name: Run deterministic stress campaign (200 seeds)
+        run: ./raftsim stress -seeds 200 -duration 5000
+
+      - name: Run 18-mutant campaign
+        run: |
+          mkdir -p data/mutations
+          ./raftsim mutations -out-dir data/mutations
+
+      - name: Run 3-node TCP+WAL benchmark
+        run: ./raftsim bench -requests 500 -concurrency 8 -value-bytes 128
+
+      - name: Upload mutation campaign artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-report
+          path: data/mutations/
+          retention-days: 14

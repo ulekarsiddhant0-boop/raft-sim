@@ -40,10 +40,11 @@ type Entry struct {
 }
 
 type Snapshot struct {
-	Index   uint64                   `json:"index"`
-	Term    uint64                   `json:"term"`
-	KV      map[string]string        `json:"kv,omitempty"`
-	Results map[uint64]linear.Output `json:"results,omitempty"`
+	Index        uint64                   `json:"index"`
+	Term         uint64                   `json:"term"`
+	KV           map[string]string        `json:"kv,omitempty"`
+	Results      map[uint64]linear.Output `json:"results,omitempty"`
+	ResultHashes map[uint64][32]byte      `json:"result_hashes,omitempty"`
 }
 
 type Persistent struct {
@@ -149,12 +150,13 @@ const (
 )
 
 type Effect struct {
-	Kind    EffectKind
-	State   Persistent
-	Message Message
-	Command Command
-	Output  linear.Output
-	Leader  int
+	Kind     EffectKind
+	State    Persistent
+	Message  Message
+	Command  Command
+	Output   linear.Output
+	Leader   int
+	Conflict bool
 }
 
 // Clock, Network and Disk are the runtime ports. Step and Advance expose the
