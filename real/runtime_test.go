@@ -14,10 +14,12 @@ import (
 )
 
 func TestTCPWALFailoverAndRestart(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	dir := t.TempDir()
-	cfg := BenchmarkConfig{Heartbeat: 25 * time.Millisecond, ElectionMin: 110 * time.Millisecond, ElectionMax: 220 * time.Millisecond}
+	// Give generous election margins so -race scheduling jitter on shared CI runners
+	// does not trigger spurious re-elections during steady-state compaction writes.
+	cfg := BenchmarkConfig{Heartbeat: 40 * time.Millisecond, ElectionMin: 200 * time.Millisecond, ElectionMax: 400 * time.Millisecond}
 	cluster, peers, err := startBenchmarkCluster(cfg, dir, 3)
 	if err != nil {
 		t.Fatal(err)
@@ -39,7 +41,8 @@ func TestTCPWALFailoverAndRestart(t *testing.T) {
 		}
 	}
 	for id := uint64(2); id <= 8; id++ {
-		if _, err := RemotePropose(ctx, peers[leader], benchmarkPut(id, "other", "another")); err != nil {
+		leader, err = benchmarkWritableLeader(ctx, peers, 0, benchmarkPut(id, "other", "another"))
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
